@@ -26,7 +26,7 @@ final class ConditionBuilder
     public function where(string|Closure $field, mixed $operator = null, mixed $value = null, string $boolean = 'and'): self
     {
         if ($field instanceof Closure) {
-            return $this->addNestedClause($boolean, $field);
+            return $this->addNestedClause($boolean, $field, scored: true);
         }
 
         // Detect 2-param shorthand vs 3-param explicit mode
@@ -65,6 +65,19 @@ final class ConditionBuilder
     public function orWhere(string|Closure $field, mixed $operator = null, mixed $value = null): self
     {
         return $this->where($field, $operator, $value, 'or');
+    }
+
+    /**
+     * Adds a group that must match, as any nested group must, but adds nothing to the score.
+     */
+    public function unscored(Closure $group, string $boolean = 'and'): self
+    {
+        return $this->addNestedClause($boolean, $group, scored: false);
+    }
+
+    public function orUnscored(Closure $group): self
+    {
+        return $this->unscored($group, 'or');
     }
 
     /**
@@ -185,7 +198,7 @@ final class ConditionBuilder
         return $this;
     }
 
-    private function addNestedClause(string $boolean, Closure $callback): self
+    private function addNestedClause(string $boolean, Closure $callback, bool $scored): self
     {
         $nested = new self;
         $callback($nested);
@@ -194,6 +207,7 @@ final class ConditionBuilder
             'type' => 'nested',
             'boolean' => $boolean,
             'condition' => $nested,
+            ...($scored ? [] : ['scored' => false]),
         ];
 
         return $this;

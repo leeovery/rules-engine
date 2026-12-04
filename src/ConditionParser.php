@@ -52,6 +52,7 @@ final class ConditionParser
                 'type' => 'nested',
                 'boolean' => $clause['boolean'],
                 'clauses' => $this->serializeClauses($clause['condition']->getClauses()),
+                ...$this->scoring($clause),
             ];
         }
 
@@ -84,6 +85,7 @@ final class ConditionParser
                 'type' => 'nested',
                 'boolean' => $clause['boolean'],
                 'condition' => ConditionBuilder::fromClauses($this->deserializeClauses($clause['clauses'])),
+                ...$this->scoring($clause),
             ];
         }
 
@@ -94,5 +96,17 @@ final class ConditionParser
             'operator' => Operator::from($clause['operator']),
             'value' => $clause['value'],
         ];
+    }
+
+    /**
+     * Only an unscored group carries the flag, so a condition without one keeps the JSON, and the hash, it had
+     * before groups could go unscored.
+     *
+     * @param  array<string, mixed>  $clause
+     * @return array{scored?: false}
+     */
+    private function scoring(array $clause): array
+    {
+        return ($clause['scored'] ?? true) === false ? ['scored' => false] : [];
     }
 }

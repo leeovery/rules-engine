@@ -67,7 +67,7 @@ class ConditionEvaluator
     private function evaluateClause(array $clause, array $data): EvaluationResult
     {
         if ($clause['type'] === 'nested') {
-            return $this->evaluateClauses($clause['condition']->getClauses(), $data);
+            return $this->evaluateNestedClause($clause, $data);
         }
 
         $field = $clause['field'];
@@ -85,6 +85,19 @@ class ConditionEvaluator
             matched: $matched,
             score: $matched ? 1 : 0,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $clause
+     * @param  array<array-key, mixed>  $data
+     */
+    private function evaluateNestedClause(array $clause, array $data): EvaluationResult
+    {
+        $result = $this->evaluateClauses($clause['condition']->getClauses(), $data);
+
+        return ($clause['scored'] ?? true) === false
+            ? new EvaluationResult(matched: $result->matched, score: 0)
+            : $result;
     }
 
     private function compare(mixed $actual, Operator $operator, mixed $expected): bool

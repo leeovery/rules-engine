@@ -305,3 +305,56 @@ it('adds orWhereNotNull clause', function (): void {
     expect($clauses[1]['value'])->toBeNull();
     expect($clauses[1]['boolean'])->toBe('or');
 });
+
+describe('unscored groups', function (): void {
+    it('adds an unscored group', function (): void {
+        $clause = Condition::where('merchant', 'APPLE')
+            ->unscored(fn ($q) => $q->where('cardholder', 'alex'))
+            ->getClauses()[1];
+
+        expect($clause['type'])->toBe('nested')
+            ->and($clause['boolean'])->toBe('and')
+            ->and($clause['scored'])->toBeFalse();
+    });
+
+    it('adds an orUnscored group', function (): void {
+        $clause = Condition::where('merchant', 'APPLE')->orUnscored(fn ($q) => $q->where('cardholder', 'alex'))->getClauses()[1];
+
+        expect($clause['boolean'])->toBe('or')
+            ->and($clause['scored'])->toBeFalse();
+    });
+
+    it('starts a condition with an unscored group', function (): void {
+        $clauses = Condition::unscored(fn ($q) => $q->where('cardholder', 'alex'))->where('merchant', 'APPLE')->getClauses();
+
+        expect($clauses[0]['scored'])->toBeFalse()
+            ->and($clauses[1])->not->toHaveKey('scored');
+    });
+
+    it('passes the group a condition builder, so every where method works inside it', function (): void {
+        $clause = Condition::unscored(fn (ConditionBuilder $only) => $only->whereIn('cardholder', ['alex', 'sam']))->getClauses()[0];
+
+        expect($clause['condition']->getClauses())->toBe([[
+            'type' => 'basic',
+            'boolean' => 'and',
+            'field' => 'cardholder',
+            'operator' => Operator::In,
+            'value' => ['alex', 'sam'],
+        ]]);
+    });
+
+    it('flags the group, not the clauses inside it', function (): void {
+        $clause = Condition::where('merchant', 'APPLE')
+            ->unscored(fn ($q) => $q->where('cardholder', 'alex')->orWhere('cardholder', 'sam'))
+            ->getClauses()[1];
+
+        expect($clause['scored'])->toBeFalse()
+            ->and($clause['condition']->getClauses()[0])->not->toHaveKey('scored')
+            ->and($clause['condition']->getClauses()[1])->not->toHaveKey('scored');
+    });
+
+    it('leaves a scored clause and group unflagged', function (): void {
+        expect(Condition::where('merchant', 'APPLE')->getClauses()[0])->not->toHaveKey('scored')
+            ->and(Condition::where(fn ($q) => $q->where('merchant', 'APPLE'))->getClauses()[0])->not->toHaveKey('scored');
+    });
+});
