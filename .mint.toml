@@ -6,10 +6,10 @@
 # AI-assisted setup (inspects your project and proposes config): run `mint setup`
 
 [release]
-# Tests and CI plumbing change with most commits but aren't what a release
-# changes for users, so they're kept out of the release notes' diff. Commit
-# messages still read them.
-diff_exclude = ['tests/**', '.github/**']
+# Tests, CI plumbing, the agent guide and the repo's git settings change
+# with many commits but aren't what a release changes for users, so they're
+# kept out of the release notes' diff. Commit messages still read them.
+diff_exclude = ['tests/**', '.github/**', 'CLAUDE.md', '.gitattributes']
 
 [release.hooks]
 # Gate the tag on the checks CI runs (Pint, PHPStan, Pest). A pushed tag reaches
