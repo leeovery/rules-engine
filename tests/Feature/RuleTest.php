@@ -25,4 +25,15 @@ describe('hashCondition', function (): void {
 
         expect(Rule::hashCondition($condition1))->not->toBe(Rule::hashCondition($condition2));
     });
+
+    it('hashes a condition without unscored clauses as it always has, so stored rules keep their hashes', function (): void {
+        $condition = Condition::where('merchant', 'TESCO')->where(fn ($q) => $q->where('amount', '>', 100));
+
+        expect(Rule::hashCondition($condition))->toBe(hash('sha256', '[{"type":"basic","boolean":"and","field":"merchant","operator":"=","value":"TESCO"},{"type":"nested","boolean":"and","clauses":[{"type":"basic","boolean":"and","field":"amount","operator":">","value":100}]}]'));
+    });
+
+    it('tells an unscored clause from a scored one', function (): void {
+        expect(Rule::hashCondition(Condition::where('merchant', 'TESCO')->whereUnscored('cardholder', 'alex')))
+            ->not->toBe(Rule::hashCondition(Condition::where('merchant', 'TESCO')->where('cardholder', 'alex')));
+    });
 });

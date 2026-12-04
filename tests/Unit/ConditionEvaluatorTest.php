@@ -180,6 +180,65 @@ describe('scoring', function (): void {
     });
 });
 
+describe('unscored clauses', function (): void {
+    it('must match, but add nothing to the score', function (): void {
+        $condition = Condition::where('merchant', 'APPLE')->whereUnscored('cardholder', 'alex');
+
+        $alex = $this->evaluator->evaluate($condition, ['merchant' => 'APPLE', 'cardholder' => 'alex']);
+        $sam = $this->evaluator->evaluate($condition, ['merchant' => 'APPLE', 'cardholder' => 'sam']);
+        $nobody = $this->evaluator->evaluate($condition, ['merchant' => 'APPLE']);
+
+        expect($alex->matched)->toBeTrue()
+            ->and($alex->score)->toBe(1)
+            ->and($sam->matched)->toBeFalse()
+            ->and($sam->score)->toBe(0)
+            ->and($nobody->matched)->toBeFalse();
+    });
+
+    it('scores an unscored group 0, however many of its clauses match', function (): void {
+        $condition = Condition::where('merchant', 'APPLE')
+            ->whereUnscored(fn ($q) => $q->where('cardholder', 'alex')->where('region', 'UK'));
+
+        $both = $this->evaluator->evaluate($condition, ['merchant' => 'APPLE', 'cardholder' => 'alex', 'region' => 'UK']);
+        $one = $this->evaluator->evaluate($condition, ['merchant' => 'APPLE', 'cardholder' => 'alex', 'region' => 'IE']);
+
+        expect($both->matched)->toBeTrue()
+            ->and($both->score)->toBe(1)
+            ->and($one->matched)->toBeFalse();
+    });
+
+    it('matches a condition of unscored clauses alone with a score of 0, as always() does', function (): void {
+        $condition = Condition::whereUnscored('cardholder', 'alex');
+
+        $alex = $this->evaluator->evaluate($condition, ['cardholder' => 'alex']);
+
+        expect($alex->matched)->toBeTrue()
+            ->and($alex->score)->toBe(0)
+            ->and($this->evaluator->evaluate($condition, ['cardholder' => 'sam'])->matched)->toBeFalse();
+    });
+
+    it('scores an OR by its scored side, and 0 when only its unscored side matches', function (): void {
+        $condition = Condition::where('merchant', 'APPLE')->orWhereUnscored('cardholder', 'alex');
+
+        $merchant = $this->evaluator->evaluate($condition, ['merchant' => 'APPLE', 'cardholder' => 'alex']);
+        $cardholder = $this->evaluator->evaluate($condition, ['merchant' => 'TESCO', 'cardholder' => 'alex']);
+
+        expect($merchant->score)->toBe(1)
+            ->and($cardholder->matched)->toBeTrue()
+            ->and($cardholder->score)->toBe(0);
+    });
+
+    it('scores the clauses beside an unscored one as they would score without it', function (): void {
+        $facts = ['merchant' => 'APPLE', 'amount' => 299, 'cardholder' => 'alex'];
+
+        $plain = Condition::where('merchant', 'APPLE')->where('amount', 299);
+        $narrowed = Condition::where('merchant', 'APPLE')->whereUnscored('cardholder', 'alex')->where('amount', 299);
+
+        expect($this->evaluator->evaluate($narrowed, $facts)->score)->toBe(2)
+            ->and($this->evaluator->evaluate($plain, $facts)->score)->toBe(2);
+    });
+});
+
 describe('nested conditions', function (): void {
     it('evaluates nested conditions', function (): void {
         $condition = Condition::where('type', 'premium')

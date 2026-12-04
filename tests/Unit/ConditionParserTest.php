@@ -181,3 +181,49 @@ it('drops a strict flag from a stored clause', function (): void {
     expect($condition->getClauses()[0])->not->toHaveKey('strict')
         ->and($this->parser->toArray($condition))->toBe([$clause]);
 });
+
+describe('unscored clauses', function (): void {
+    it('serializes an unscored clause and group with their flag', function (): void {
+        $condition = Condition::whereUnscored('cardholder', 'alex')
+            ->where('merchant', 'APPLE')
+            ->whereUnscored(fn ($q) => $q->where('region', 'UK'));
+
+        expect($this->parser->toArray($condition))->toBe([
+            ['type' => 'basic', 'boolean' => 'and', 'field' => 'cardholder', 'operator' => '=', 'value' => 'alex', 'scored' => false],
+            ['type' => 'basic', 'boolean' => 'and', 'field' => 'merchant', 'operator' => '=', 'value' => 'APPLE'],
+            [
+                'type' => 'nested',
+                'boolean' => 'and',
+                'clauses' => [['type' => 'basic', 'boolean' => 'and', 'field' => 'region', 'operator' => '=', 'value' => 'UK']],
+                'scored' => false,
+            ],
+        ]);
+    });
+
+    it('round trips unscored clauses through json', function (): void {
+        $original = Condition::where('merchant', 'APPLE')
+            ->whereUnscored('cardholder', 'alex')
+            ->orWhereUnscored(fn ($q) => $q->where('region', 'UK'));
+
+        $json = $this->parser->toJson($original);
+        $restored = $this->parser->fromJson($json);
+
+        expect($restored->getClauses())->toEqual($original->getClauses())
+            ->and($this->parser->toJson($restored))->toBe($json);
+    });
+
+    it('reads a stored scored flag of true as a plain clause', function (): void {
+        $clause = [
+            'type' => 'basic',
+            'boolean' => 'and',
+            'field' => 'status',
+            'operator' => '=',
+            'value' => 'active',
+        ];
+
+        $condition = $this->parser->fromArray([[...$clause, 'scored' => true]]);
+
+        expect($condition->getClauses()[0])->not->toHaveKey('scored')
+            ->and($this->parser->toArray($condition))->toBe([$clause]);
+    });
+});

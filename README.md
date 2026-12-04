@@ -402,6 +402,9 @@ Condition::whereEndsWith('merchant', 'LTD')
 // Every method has an 'or' variant
 Condition::where('a', 1)->orWhereIn('b', [2, 3])
 
+// Must match, but adds nothing to the score: see scoring and ties
+Condition::where('merchant', 'APPLE')->whereUnscored('cardholder', 'alex')
+
 Condition::always() // matches any facts
 Condition::else()   // the same, reads well as a last rule
 ```
@@ -430,11 +433,32 @@ The engine scores matches with MAX-CSP (maximum constraint satisfaction): a matc
 - an AND scores the sum of its two sides when both match; when either side fails, the AND fails and scores 0, however many of its clauses matched;
 - an OR scores the higher of the sides that matched, so a side that failed adds nothing;
 - a nested group is scored the same way, as one side;
+- an unscored clause or group, added with `whereUnscored()` or `orWhereUnscored()`, must match as any other does, but scores 0;
 - `Condition::always()` matches with a score of 0.
 
 So `where('a', 1)->where('b', 2)->where('c', 3)->orWhere('d', 4)` scores 3 when a, b and c match, whether or not d does, and 1 when d matches but c doesn't, even if a and b do.
 
 Matches are ordered by score, highest first, so the most specific matching rule wins. Equal scores are ordered by position, lowest first, so ties never depend on database order.
+
+#### Narrowing without ranking
+
+An unscored clause narrows where a rule applies without making the rule more specific. Say each cardholder has rules of their own, which hold only on their card:
+
+```php
+RulesEngine::ruleSet(RuleSet::MerchantCategories)
+    ->rule('alex-apple', Condition::where('merchant', 'APPLE')->whereUnscored('cardholder', 'alex'), 'apps')
+    ->rule('apple-storage', Condition::where('merchant', 'APPLE')->where('amount', 299), 'cloud-storage')
+    ->rule('apple', Condition::where('merchant', 'APPLE'), 'shopping')
+    ->publish();
+```
+
+- A £2.99 Apple payment on Alex's card goes to `apple-storage`, which scores 2 to `alex-apple`'s 1.
+- Any other Apple payment on Alex's card goes to `alex-apple`, which ties with `apple` and comes first.
+- Nobody else's card matches `alex-apple`, so their other Apple payments go to `apple`.
+
+Written with `where()`, the cardholder would count: `alex-apple` would score 2 too, and win Alex's £2.99 payment by position.
+
+`whereUnscored()` takes whatever `where()` takes: a field, an optional operator and a value, or a closure for a group, which goes unscored as a whole.
 
 ### Caching
 

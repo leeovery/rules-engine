@@ -66,10 +66,21 @@ class ConditionEvaluator
      */
     private function evaluateClause(array $clause, array $data): EvaluationResult
     {
-        if ($clause['type'] === 'nested') {
-            return $this->evaluateClauses($clause['condition']->getClauses(), $data);
-        }
+        $result = $clause['type'] === 'nested'
+            ? $this->evaluateClauses($clause['condition']->getClauses(), $data)
+            : $this->evaluateBasicClause($clause, $data);
 
+        return ($clause['scored'] ?? true) === false
+            ? new EvaluationResult(matched: $result->matched, score: 0)
+            : $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $clause
+     * @param  array<array-key, mixed>  $data
+     */
+    private function evaluateBasicClause(array $clause, array $data): EvaluationResult
+    {
         $field = $clause['field'];
         $operator = $clause['operator'];
         $expected = $clause['value'];
