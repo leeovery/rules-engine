@@ -5,8 +5,10 @@
 # Config reference (every key, level, and default): https://github.com/leeovery/mint
 # AI-assisted setup (inspects your project and proposes config): run `mint setup`
 
+[release]
 # Tests and CI plumbing change with most commits but aren't what a release
-# changes for users, so they're kept out of the release notes' diff.
+# changes for users, so they're kept out of the release notes' diff. Commit
+# messages still read them.
 diff_exclude = ['tests/**', '.github/**']
 
 [release.hooks]
