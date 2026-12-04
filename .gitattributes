@@ -1,9 +1,12 @@
-# Leave the tests and tooling out of the package's dist archive.
+# Leave the tests, tooling and release files out of the package's dist archive.
 /.github            export-ignore
 /.gitattributes     export-ignore
 /.gitignore         export-ignore
+/.mint.toml         export-ignore
+/CLAUDE.md          export-ignore
 /phpstan.neon.dist  export-ignore
 /phpunit.xml.dist   export-ignore
 /pint.json          export-ignore
 /rector.php         export-ignore
+/release            export-ignore
 /tests              export-ignore
