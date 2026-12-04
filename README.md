@@ -57,27 +57,107 @@ php artisan vendor:publish --tag="rules-engine-config"
 
 ## Quick Start
 
+### 1. Publish a rule set
+
 ```php
 use LeeOvery\RulesEngine\Condition;
 use LeeOvery\RulesEngine\Facades\RulesEngine;
 
-// Publish version 1 of a rule set.
 RulesEngine::ruleSet('merchant-categories')
-    ->rule('tesco', Condition::whereStartsWith('merchant', 'TESCO'), 'groceries')
-    ->rule('shell', Condition::whereStartsWith('merchant', 'SHELL'), 'fuel')
-    ->rule('fallback', Condition::always(), 'uncategorised')
+    ->rule(
+        key: 'tesco',
+        condition: Condition::whereStartsWith('merchant', 'TESCO'),
+        value: 'groceries',
+    )
+    ->rule(
+        key: 'shell',
+        condition: Condition::whereStartsWith('merchant', 'SHELL'),
+        value: 'fuel',
+    )
+    ->rule(
+        key: 'fallback',
+        condition: Condition::always(),
+        value: 'uncategorised',
+    )
     ->publish();
+```
 
-// Resolve it against facts.
+A rule set is a named group of rules. Each rule gives a value when its condition matches the facts you pass in:
+
+- **`'merchant-categories'`** names the rule set. You resolve it by this name. The set is created the first time it's published.
+- **`key`** names the rule within the set. You change a rule by its key, and every match names it.
+- **`condition`** is what the facts must satisfy. Here, the `merchant` fact must start with `TESCO`.
+- **`value`** is what the rule gives when it wins: here, the string `'groceries'`. It can be anything that stores as JSON, or a backed enum.
+- **`Condition::always()`** matches any facts, so `fallback` answers when no other rule does.
+- **`publish()`** stores the rules as version 1. A version never changes once published.
+
+### 2. Resolve it against facts
+
+```php
 RulesEngine::for('merchant-categories')
     ->with(['merchant' => 'TESCO STORES 3021'])
     ->firstValue(); // 'groceries'
+```
 
-// Add a rule. This publishes version 2, and version 1 stays as it was.
+- **`for()`** picks the rule set by name, and uses the version in force today.
+- **`with()`** passes the facts: the data the conditions test, as an array.
+- **`firstValue()`** gives the value of the best match.
+
+Two rules match these facts. `tesco` matches because the merchant starts with `TESCO`, and it scores 1, a point for its one clause. `fallback` matches anything, and scores 0. The highest score wins, so the answer is `'groceries'`.
+
+A rule that matches on more clauses is more specific, so it wins. If two rules score the same, the one earlier in the list wins.
+
+Resolving is idempotent. It writes nothing, and the same facts against the same version always give the same match, so results are cached. `first()` gives the whole match, not only the value: the rule's key, score, version and more. See [resolving](#resolving).
+
+### 3. Change it
+
+```php
 RulesEngine::ruleSet('merchant-categories')
-    ->addRule('pret', Condition::whereContains('merchant', 'PRET'), 'eating-out', before: 'fallback')
+    ->addRule(
+        key: 'pret',
+        condition: Condition::whereContains('merchant', 'PRET'),
+        value: 'eating-out',
+        before: 'fallback',
+    )
     ->publish();
 ```
+
+This publishes version 2: the same rules, with `pret` added before `fallback`. Version 1 stays as it was, and `atVersion(1)` still resolves against it.
+
+Publishing isn't idempotent. Every `publish()` writes a new version, even with the same rules. See [changing rules](#changing-rules) for updating, moving, renaming and removing a rule.
+
+### 4. Write other conditions
+
+```php
+use LeeOvery\RulesEngine\ConditionBuilder;
+
+// Over £100, with amounts in pence
+Condition::where('amount', '>', 10000)
+
+// Any one of the values
+Condition::whereIn('country', ['UK', 'IE'])
+
+// Both clauses must match, so a match scores 2
+Condition::whereStartsWith('merchant', 'SHELL')
+    ->where('amount', '<', 2000)
+
+// Either clause: Pret or Costa
+Condition::whereContains('merchant', 'PRET')
+    ->orWhereContains('merchant', 'COSTA')
+
+// A group: a card payment in the UK or Ireland
+Condition::where('type', 'card')
+    ->where(fn (ConditionBuilder $condition) => $condition
+        ->where('country', 'UK')
+        ->orWhere('country', 'IE'))
+
+// Must match, but adds nothing to the score
+Condition::where('merchant', 'APPLE')
+    ->unscored(fn (ConditionBuilder $condition) => $condition
+        ->where('cardholder', 'alex'))
+```
+
+An unscored group narrows where a rule applies without making the rule more specific, so it doesn't outrank rules that are equally specific. See [narrowing without ranking](#narrowing-without-ranking). [Building conditions](#building-conditions) lists every method and operator.
 
 ## Core Concepts
 
@@ -442,7 +522,7 @@ So `where('a', 1)->where('b', 2)->where('c', 3)->orWhere('d', 4)` scores 3 when 
 
 Matches are ordered by score, highest first, so the most specific matching rule wins. Equal scores are ordered by position, lowest first, so ties never depend on database order.
 
-#### Narrowing without ranking
+### Narrowing Without Ranking
 
 An unscored group narrows where a rule applies without making the rule more specific. Say each cardholder has rules of their own, which hold only on their card:
 
