@@ -369,6 +369,7 @@ The event doesn't wait for the commit: listeners run inside the transaction, and
 Conditions use a fluent API modelled on Laravel's query builder.
 
 ```php
+use LeeOvery\RulesEngine\ConditionBuilder;
 use LeeOvery\RulesEngine\Operator;
 
 // Equals (default operator)
@@ -384,7 +385,7 @@ Condition::whereContains('merchant', 'PRET')->orWhereContains('merchant', 'COSTA
 
 // Nested: type = 'card' AND (country = 'UK' OR country = 'IE')
 Condition::where('type', 'card')
-    ->where(fn ($q) => $q->where('country', 'UK')->orWhere('country', 'IE'))
+    ->where(fn (ConditionBuilder $condition) => $condition->where('country', 'UK')->orWhere('country', 'IE'))
 ```
 
 Clauses combine from left to right. Without nesting, `->orWhere()` applies to the whole condition chain before it, and a `->where()` after it applies to the whole result, so `where('a', 1)->orWhere('b', 2)->where('c', 3)` means (a or b) and c. Nest a closure to group clauses any other way.
@@ -403,7 +404,8 @@ Condition::whereEndsWith('merchant', 'LTD')
 Condition::where('a', 1)->orWhereIn('b', [2, 3])
 
 // Must match, but adds nothing to the score: see scoring and ties
-Condition::where('merchant', 'APPLE')->unscored(fn ($q) => $q->where('cardholder', 'alex'))
+Condition::where('merchant', 'APPLE')
+    ->unscored(fn (ConditionBuilder $condition) => $condition->where('cardholder', 'alex'))
 
 Condition::always() // matches any facts
 Condition::else()   // the same, reads well as a last rule
@@ -445,10 +447,26 @@ Matches are ordered by score, highest first, so the most specific matching rule 
 An unscored group narrows where a rule applies without making the rule more specific. Say each cardholder has rules of their own, which hold only on their card:
 
 ```php
+use LeeOvery\RulesEngine\ConditionBuilder;
+
 RulesEngine::ruleSet(RuleSet::MerchantCategories)
-    ->rule('alex-apple', Condition::where('merchant', 'APPLE')->unscored(fn ($q) => $q->where('cardholder', 'alex')), 'apps')
-    ->rule('apple-storage', Condition::where('merchant', 'APPLE')->where('amount', 299), 'cloud-storage')
-    ->rule('apple', Condition::where('merchant', 'APPLE'), 'shopping')
+    ->rule(
+        'alex-apple',
+        Condition::where('merchant', 'APPLE')
+            ->unscored(fn (ConditionBuilder $condition) => $condition->where('cardholder', 'alex')),
+        'apps',
+    )
+    ->rule(
+        'apple-storage',
+        Condition::where('merchant', 'APPLE')
+            ->where('amount', 299),
+        'cloud-storage',
+    )
+    ->rule(
+        'apple',
+        Condition::where('merchant', 'APPLE'),
+        'shopping',
+    )
     ->publish();
 ```
 
@@ -462,7 +480,7 @@ The closure is given a condition builder, as a nested `where()` group is, so eve
 
 ```php
 Condition::where('merchant', 'APPLE')
-    ->unscored(fn (ConditionBuilder $only) => $only->whereIn('cardholder', ['alex', 'sam']));
+    ->unscored(fn (ConditionBuilder $condition) => $condition->whereIn('cardholder', ['alex', 'sam']));
 ```
 
 `Condition::unscored()` starts a condition with one.
