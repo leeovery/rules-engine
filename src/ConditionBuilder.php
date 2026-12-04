@@ -25,7 +25,41 @@ final class ConditionBuilder
 
     public function where(string|Closure $field, mixed $operator = null, mixed $value = null, string $boolean = 'and'): self
     {
-        return $this->addWhere($field, $operator, $value, $boolean, scored: true);
+        if ($field instanceof Closure) {
+            return $this->addNestedClause($boolean, $field, scored: true);
+        }
+
+        // Detect 2-param shorthand vs 3-param explicit mode
+        if (is_null($value)) {
+            // If operator is null: where('field', null) → equals null
+            if (is_null($operator)) {
+                return $this->addClause($boolean, $field, Operator::Equals, null);
+            }
+
+            // If operator is an Operator enum: where('field', Operator::Equals, null)
+            if ($operator instanceof Operator) {
+                return $this->addClause($boolean, $field, $operator, null);
+            }
+
+            // Check if it's a valid operator string: where('field', '=', null)
+            if (is_string($operator)) {
+                $parsedOperator = Operator::tryFromString($operator);
+
+                if (filled($parsedOperator)) {
+                    return $this->addClause($boolean, $field, $parsedOperator, null);
+                }
+            }
+
+            // Not a valid operator, assume 2-param shorthand: where('field', 'value')
+            return $this->addClause($boolean, $field, Operator::Equals, $operator);
+        }
+
+        // 3-param mode with non-null value
+        throw_if(blank($operator), InvalidArgumentException::class, 'Operator is required.');
+
+        $operator = $operator instanceof Operator ? $operator : Operator::fromString($operator);
+
+        return $this->addClause($boolean, $field, $operator, $value);
     }
 
     public function orWhere(string|Closure $field, mixed $operator = null, mixed $value = null): self
@@ -34,17 +68,16 @@ final class ConditionBuilder
     }
 
     /**
-     * Must match, as where() must, but adds nothing to the score: it narrows where a rule applies
-     * without making the rule more specific.
+     * Adds a group that must match, as any nested group must, but adds nothing to the score.
      */
-    public function whereUnscored(string|Closure $field, mixed $operator = null, mixed $value = null, string $boolean = 'and'): self
+    public function unscored(Closure $group, string $boolean = 'and'): self
     {
-        return $this->addWhere($field, $operator, $value, $boolean, scored: false);
+        return $this->addNestedClause($boolean, $group, scored: false);
     }
 
-    public function orWhereUnscored(string|Closure $field, mixed $operator = null, mixed $value = null): self
+    public function orUnscored(Closure $group): self
     {
-        return $this->whereUnscored($field, $operator, $value, 'or');
+        return $this->unscored($group, 'or');
     }
 
     /**
@@ -152,54 +185,7 @@ final class ConditionBuilder
         return $this->clauses === [];
     }
 
-    /**
-     * @return array{scored?: false}
-     */
-    private static function scoring(bool $scored): array
-    {
-        return $scored ? [] : ['scored' => false];
-    }
-
-    private function addWhere(string|Closure $field, mixed $operator, mixed $value, string $boolean, bool $scored): self
-    {
-        if ($field instanceof Closure) {
-            return $this->addNestedClause($boolean, $field, $scored);
-        }
-
-        // Detect 2-param shorthand vs 3-param explicit mode
-        if (is_null($value)) {
-            // If operator is null: where('field', null) → equals null
-            if (is_null($operator)) {
-                return $this->addClause($boolean, $field, Operator::Equals, null, $scored);
-            }
-
-            // If operator is an Operator enum: where('field', Operator::Equals, null)
-            if ($operator instanceof Operator) {
-                return $this->addClause($boolean, $field, $operator, null, $scored);
-            }
-
-            // Check if it's a valid operator string: where('field', '=', null)
-            if (is_string($operator)) {
-                $parsedOperator = Operator::tryFromString($operator);
-
-                if (filled($parsedOperator)) {
-                    return $this->addClause($boolean, $field, $parsedOperator, null, $scored);
-                }
-            }
-
-            // Not a valid operator, assume 2-param shorthand: where('field', 'value')
-            return $this->addClause($boolean, $field, Operator::Equals, $operator, $scored);
-        }
-
-        // 3-param mode with non-null value
-        throw_if(blank($operator), InvalidArgumentException::class, 'Operator is required.');
-
-        $operator = $operator instanceof Operator ? $operator : Operator::fromString($operator);
-
-        return $this->addClause($boolean, $field, $operator, $value, $scored);
-    }
-
-    private function addClause(string $boolean, string $field, Operator $operator, mixed $value, bool $scored): self
+    private function addClause(string $boolean, string $field, Operator $operator, mixed $value): self
     {
         $this->clauses[] = [
             'type' => 'basic',
@@ -207,7 +193,6 @@ final class ConditionBuilder
             'field' => $field,
             'operator' => $operator,
             'value' => $value,
-            ...self::scoring($scored),
         ];
 
         return $this;
@@ -222,7 +207,7 @@ final class ConditionBuilder
             'type' => 'nested',
             'boolean' => $boolean,
             'condition' => $nested,
-            ...self::scoring($scored),
+            ...($scored ? [] : ['scored' => false]),
         ];
 
         return $this;

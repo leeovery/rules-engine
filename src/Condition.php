@@ -20,7 +20,7 @@ final class Condition
 
         return match ($method) {
             'where' => $condition->where(...$arguments),
-            'whereUnscored' => $condition->whereUnscored(...$arguments),
+            'unscored' => $condition->unscored(...$arguments),
             'whereIn' => $condition->whereIn(...$arguments),
             'whereNotIn' => $condition->whereNotIn(...$arguments),
             'whereNot' => $condition->whereNot(...$arguments),

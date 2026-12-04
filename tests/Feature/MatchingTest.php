@@ -89,9 +89,9 @@ it('breaks ties by position, not by the order rows come back', function (): void
     expect(array_map(fn (RuleMatch $match): int => $match->position, $matches))->toBe([1, 2, 3]);
 });
 
-it('ranks a rule by its scored clauses, so one narrowed by an unscored clause is no more specific', function (array $facts, string $category): void {
+it('ranks a rule by its scored clauses, so one narrowed by an unscored group is no more specific', function (array $facts, string $category): void {
     RulesEngine::ruleSet(TestRuleSet::MerchantCategories)
-        ->rule('alex-apple', Condition::where('merchant', 'APPLE')->whereUnscored('cardholder', 'alex'), 'apps')
+        ->rule('alex-apple', Condition::where('merchant', 'APPLE')->unscored(fn ($q) => $q->where('cardholder', 'alex')), 'apps')
         ->rule('apple-storage', Condition::where('merchant', 'APPLE')->where('amount', 299), 'cloud-storage')
         ->rule('apple', Condition::where('merchant', 'APPLE'), 'shopping')
         ->publish();
@@ -100,12 +100,12 @@ it('ranks a rule by its scored clauses, so one narrowed by an unscored clause is
 })->with([
     'a more specific rule outranks it' => [['merchant' => 'APPLE', 'amount' => 299, 'cardholder' => 'alex'], 'cloud-storage'],
     'it ties with a rule as specific, and goes first by position' => [['merchant' => 'APPLE', 'amount' => 1099, 'cardholder' => 'alex'], 'apps'],
-    'it holds only where its unscored clause matches' => [['merchant' => 'APPLE', 'amount' => 1099, 'cardholder' => 'sam'], 'shopping'],
+    'it holds only where its unscored group matches' => [['merchant' => 'APPLE', 'amount' => 1099, 'cardholder' => 'sam'], 'shopping'],
 ]);
 
 it('scores a narrowed rule by its scored clauses alone', function (): void {
     RulesEngine::ruleSet(TestRuleSet::MerchantCategories)
-        ->rule('alex-apple', Condition::where('merchant', 'APPLE')->whereUnscored('cardholder', 'alex'), 'apps')
+        ->rule('alex-apple', Condition::where('merchant', 'APPLE')->unscored(fn ($q) => $q->where('cardholder', 'alex')), 'apps')
         ->rule('apple-storage', Condition::where('merchant', 'APPLE')->where('amount', 299), 'cloud-storage')
         ->publish();
 

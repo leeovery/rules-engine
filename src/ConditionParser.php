@@ -62,7 +62,6 @@ final class ConditionParser
             'field' => $clause['field'],
             'operator' => $clause['operator']->value,
             'value' => $clause['value'],
-            ...$this->scoring($clause),
         ];
     }
 
@@ -96,13 +95,12 @@ final class ConditionParser
             'field' => $clause['field'],
             'operator' => Operator::from($clause['operator']),
             'value' => $clause['value'],
-            ...$this->scoring($clause),
         ];
     }
 
     /**
-     * Only an unscored clause carries the flag, so a condition without one keeps the JSON, and the hash, of rules
-     * stored before clauses could go unscored.
+     * Only an unscored group carries the flag, so a condition without one keeps the JSON, and the hash, it had
+     * before groups could go unscored.
      *
      * @param  array<string, mixed>  $clause
      * @return array{scored?: false}

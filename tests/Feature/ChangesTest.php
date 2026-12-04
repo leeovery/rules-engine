@@ -70,13 +70,13 @@ it('lists rules whose condition, value or metadata changed', function (): void {
         ->and($changes->valueChanged[0]->uuid)->toBe($this->uuids['pret']);
 });
 
-it('lists a rule whose clause stops counting towards its score as one whose condition changed', function (): void {
+it('lists a rule whose group stops counting towards its score as one whose condition changed', function (): void {
     RulesEngine::ruleSet(TestRuleSet::MerchantCategories)
-        ->updateRule('tesco', condition: Condition::where('merchant', 'TESCO')->where('cardholder', 'alex'))
+        ->updateRule('tesco', condition: Condition::where('merchant', 'TESCO')->where(fn ($q) => $q->where('cardholder', 'alex')))
         ->publish();
 
     RulesEngine::ruleSet(TestRuleSet::MerchantCategories)
-        ->updateRule('tesco', condition: Condition::where('merchant', 'TESCO')->whereUnscored('cardholder', 'alex'))
+        ->updateRule('tesco', condition: Condition::where('merchant', 'TESCO')->unscored(fn ($q) => $q->where('cardholder', 'alex')))
         ->publish();
 
     expect(referencedKeys(RulesEngine::changes(TestRuleSet::MerchantCategories, from: 2, to: 3)->conditionChanged))->toBe(['tesco']);
