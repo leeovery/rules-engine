@@ -173,7 +173,7 @@ RulesEngine::for('merchant-categories')->with($facts)->first()
 - **Versions are immutable, and can be dated.** Each publish writes the next version, numbered 1, 2, 3…, holding the complete rule list, and nothing is ever updated or deleted. A version can carry an effective date. Every lookup is as of a date and sees only the versions published by a moment, so a past lookup can be reproduced. See [as of a date, as known at a moment](#as-of-a-date-as-known-at-a-moment) and [effective dates](#effective-dates).
 - **Rules have a key and a uuid.** The key names a rule within a version, and it's how you edit the rule. The uuid is its permanent identity: it survives updates, moves and renames, and every match carries it.
 - **Conditions are tested against facts.** Conditions are built like a query builder's `where()` clauses and stored as JSON. Resolving scores each rule's condition against the facts you pass: the most specific match wins, and position breaks ties. See [building conditions](#building-conditions) and [scoring and ties](#scoring-and-ties).
-- **Publish a list, or edit by key.** Publish a complete list of rules, or edits to the version in force: `addRule()`, `updateRule()`, `moveRule()`, `renameRule()` and `removeRule()`. Publishing refuses anything ambiguous, such as two rules sharing a key or a condition. See [changing rules](#changing-rules).
+- **Publish a list, or edit by key.** Publish a complete list of rules, or edits to the version in force: `addRule()`, `updateRule()`, `moveRule()`, `renameRule()` and `removeRule()`. Publishing refuses anything ambiguous, such as two rules sharing a key or a condition, and a set left with no rules unless you allow it. See [changing rules](#changing-rules).
 - **Preview and revert.** `preview()` works out what a publish would do without doing it, and `revertTo()` publishes an earlier version's rules again as the next version.
 - **Every publish announces its changes.** `RuleSetVersionPublished` fires inside the publishing transaction, carrying the rules added, removed, renamed and moved, and those whose condition, value or metadata changed. See [events](#events).
 - **Matches are cached.** They're keyed by version and facts, and versions never change, so a cached match never goes stale. Choosing the version is never cached, so a new version takes effect at once.
@@ -317,6 +317,22 @@ A rule's uuid never changes while the rule exists, through any number of updates
 
 A builder publishes either a complete list or edits, not both.
 
+#### Leaving a Set With No Rules
+
+Publishing refuses to leave a set with no rules, since a set whose rules are configuration, such as prices or routes, is broken without them. Where your app's users own the rules, making and deleting them as they go, a set may rightly end up with none: when someone takes back the only rule they made, say, or deletes their last one. Opt in with `allowEmpty()`:
+
+```php
+RulesEngine::ruleSet(RuleSet::MerchantCategories)
+    ->removeRule('pret')
+    ->allowEmpty()
+    ->publish();
+```
+
+- **It applies to that publish alone,** to a list, to edits, to `revertTo()` and to `preview()`. Without it, the refusal stands.
+- **A version with no rules is the version in force.** Resolving against it matches nothing, as when no rule's condition matches: `first()` returns null, `all()` an empty list, and `sole()` throws `NoMatchingRuleException`. It never falls back to an older version, while `asOf()`, `knownAt()` and `atVersion()` still find the older versions' rules.
+- **A set can start empty:** `RulesEngine::ruleSet('templates')->allowEmpty()->publish()` creates it with an empty version 1, so lookups match nothing rather than throwing `RuleSetNotFoundException`.
+- **Rules published onto an empty version** are added as onto any other, and a key that comes back is a new rule with a new uuid.
+
 ### Previewing a Change
 
 `preview()` works out what a publish would do, without publishing it or firing anything:
@@ -414,7 +430,7 @@ $rates = RulesEngine::for(RuleSet::UkDividendRates)->asOf($dividend->paid_on)->f
 
 Publishing throws `CannotPublishRuleSetException`, and stores nothing, when:
 
-- there are no rules;
+- there are no rules, unless you [allow it](#leaving-a-set-with-no-rules);
 - two rules share a key;
 - two rules share a condition, since the second could never be chosen first;
 - a value, metadata or condition holds something JSON can't store;

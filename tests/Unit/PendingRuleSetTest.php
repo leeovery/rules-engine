@@ -20,6 +20,7 @@ it('starts empty', function (): void {
     expect($pending->getRules())->toBe([])
         ->and($pending->getEdits())->toBe([])
         ->and($pending->getRevertVersion())->toBeNull()
+        ->and($pending->allowsEmpty())->toBeFalse()
         ->and($pending->getDescription())->toBeNull()
         ->and($pending->getEffectiveFrom())->toBeNull()
         ->and($pending->getPublishedBy())->toBeNull()
@@ -31,9 +32,11 @@ it('keeps what is set on it', function (): void {
         ->description('Template selection')
         ->effectiveFrom('2026-04-06 15:30:00')
         ->publishedBy('lee')
-        ->note('Budget 2026');
+        ->note('Budget 2026')
+        ->allowEmpty();
 
     expect($pending->getDescription())->toBe('Template selection')
+        ->and($pending->allowsEmpty())->toBeTrue()
         ->and($pending->getEffectiveFrom()?->toDateTimeString())->toBe('2026-04-06 00:00:00')
         ->and($pending->getPublishedBy())->toBe('lee')
         ->and($pending->getNote())->toBe('Budget 2026');
