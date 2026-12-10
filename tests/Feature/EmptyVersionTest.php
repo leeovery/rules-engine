@@ -173,24 +173,23 @@ describe('resolving against a version with no rules', function (): void {
     })->throws(NoMatchingRuleException::class, "No matching rule found in RuleSet 'merchant-categories'.");
 
     it('matches nothing from the cache', function (): void {
-        $ruleQueriesFor = function (Closure $resolve): int {
+        $lookUpCounting = function (): array {
             DB::flushQueryLog();
             DB::enableQueryLog();
 
-            $resolve();
+            $match = lookUpTesco()->cache(60)->first();
 
-            return collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "rules"'))->count();
+            return [
+                collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "rules"'))->count(),
+                $match,
+            ];
         };
 
-        $first = null;
-        $second = null;
+        [$firstQueries, $first] = $lookUpCounting();
+        [$secondQueries, $second] = $lookUpCounting();
 
-        expect($ruleQueriesFor(function () use (&$first): void {
-            $first = lookUpTesco()->cache(60)->first();
-        }))->toBe(1)
-            ->and($ruleQueriesFor(function () use (&$second): void {
-                $second = lookUpTesco()->cache(60)->first();
-            }))->toBe(0)
+        expect($firstQueries)->toBe(1)
+            ->and($secondQueries)->toBe(0)
             ->and($first)->toBeNull()
             ->and($second)->toBeNull();
     });
