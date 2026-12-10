@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-10
+
+✨ Added
+- `allowEmpty()` on rule set publishing — lets a set be published with no rules, for apps where users own and delete their rules; lookups against an empty version match nothing.
+
+🔧 Changed
+- Publishing an empty builder, with no rules, edits or revert, is now refused once the set has a version, even with `allowEmpty()` — so a loop that removes nothing can't empty a set by accident.
+
 ## [1.1.0] - 2026-12-04
 
 ✨ Added
