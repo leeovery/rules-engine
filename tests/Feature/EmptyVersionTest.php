@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use LeeOvery\RulesEngine\Condition;
 use LeeOvery\RulesEngine\Events\RuleSetVersionPublished;
 use LeeOvery\RulesEngine\Exceptions\CannotPublishRuleSetException;
 use LeeOvery\RulesEngine\Exceptions\NoMatchingRuleException;
 use LeeOvery\RulesEngine\Facades\RulesEngine;
+use LeeOvery\RulesEngine\Models\RuleSetVersion;
 use LeeOvery\RulesEngine\PendingRule;
 use LeeOvery\RulesEngine\PendingRuleSet;
 use LeeOvery\RulesEngine\RuleReference;
@@ -17,6 +19,11 @@ use LeeOvery\RulesEngine\Tests\Fixtures\TestRuleSet;
 function merchantCategories(): PendingRuleSet
 {
     return RulesEngine::ruleSet(TestRuleSet::MerchantCategories);
+}
+
+function emptyMerchantCategories(): RuleSetVersion
+{
+    return merchantCategories()->removeRule('tesco')->removeRule('shell')->allowEmpty()->publish();
 }
 
 function lookUpTesco(): PendingRule
@@ -41,7 +48,7 @@ beforeEach(function (): void {
 });
 
 describe('without allowEmpty()', function (): void {
-    it('refuses a list with no rules', function (): void {
+    it('refuses a builder with nothing in it, as before', function (): void {
         expect(fn () => merchantCategories()->publish())
             ->toThrow(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' can't be published without rules.")
             ->and(RulesEngine::versions(TestRuleSet::MerchantCategories))->toHaveCount(1);
@@ -58,27 +65,38 @@ describe('without allowEmpty()', function (): void {
     })->throws(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' can't be published without rules.");
 
     it('refuses to revert to a version with no rules', function (): void {
-        merchantCategories()->allowEmpty()->publish();
+        emptyMerchantCategories();
 
         merchantCategories()->revertTo(2);
+    })->throws(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' can't be published without rules.");
+
+    it('refuses with allowEmpty(false)', function (): void {
+        merchantCategories()->removeRule('tesco')->removeRule('shell')->allowEmpty(false)->publish();
     })->throws(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' can't be published without rules.");
 });
 
 describe('with allowEmpty()', function (): void {
-    it('publishes a list with no rules', function (): void {
-        $version = merchantCategories()->allowEmpty()->publish();
+    it('publishes edits that remove every rule', function (): void {
+        $version = emptyMerchantCategories();
 
         expect($version->version)->toBe(2)
             ->and($version->rules)->toBeEmpty()
             ->and(RulesEngine::version(TestRuleSet::MerchantCategories, 2)->rules)->toBeEmpty();
     });
 
-    it('publishes edits that remove every rule', function (): void {
-        $version = merchantCategories()->removeRule('tesco')->removeRule('shell')->allowEmpty()->publish();
+    it('refuses a builder with nothing in it onto a set with rules', function (array $removals): void {
+        $pending = merchantCategories()->allowEmpty();
 
-        expect($version->version)->toBe(2)
-            ->and($version->rules)->toBeEmpty();
-    });
+        foreach ($removals as $key) {
+            $pending->removeRule($key);
+        }
+
+        expect(fn () => $pending->publish())
+            ->toThrow(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' was given no rules, edits or revert to publish.")
+            ->and(fn () => $pending->preview())
+            ->toThrow(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' was given no rules, edits or revert to publish.")
+            ->and(RulesEngine::versions(TestRuleSet::MerchantCategories))->toHaveCount(1);
+    })->with(['no removals' => [[]]]);
 
     it('still publishes rules', function (): void {
         $version = merchantCategories()->removeRule('shell')->allowEmpty()->publish();
@@ -105,7 +123,7 @@ describe('with allowEmpty()', function (): void {
     });
 
     it('reverts to a version with no rules', function (): void {
-        merchantCategories()->allowEmpty()->publish();
+        emptyMerchantCategories();
         publishUndated(TestRuleSet::MerchantCategories, Category::Uncategorised);
 
         $version = merchantCategories()->allowEmpty()->revertTo(2);
@@ -117,7 +135,7 @@ describe('with allowEmpty()', function (): void {
     it('announces every rule as removed', function (): void {
         Event::fake([RuleSetVersionPublished::class]);
 
-        merchantCategories()->allowEmpty()->publish();
+        emptyMerchantCategories();
 
         Event::assertDispatched(fn (RuleSetVersionPublished $event): bool => $event->version === 2
             && ruleKeysIn($event->changes->removed) === ['tesco', 'shell']
@@ -125,7 +143,7 @@ describe('with allowEmpty()', function (): void {
     });
 
     it('compares a version with no rules with its neighbours', function (): void {
-        merchantCategories()->allowEmpty()->publish();
+        emptyMerchantCategories();
         publishUndated(TestRuleSet::MerchantCategories, Category::Uncategorised);
 
         expect(ruleKeysIn(RulesEngine::changes(TestRuleSet::MerchantCategories, from: 1, to: 2)->removed))->toBe(['tesco', 'shell'])
@@ -136,9 +154,7 @@ describe('with allowEmpty()', function (): void {
 
 describe('resolving against a version with no rules', function (): void {
     beforeEach(function (): void {
-        $this->travel(1)->minute();
-
-        merchantCategories()->allowEmpty()->publish();
+        emptyMerchantCategories();
     });
 
     it('matches nothing', function (): void {
@@ -157,8 +173,26 @@ describe('resolving against a version with no rules', function (): void {
     })->throws(NoMatchingRuleException::class, "No matching rule found in RuleSet 'merchant-categories'.");
 
     it('matches nothing from the cache', function (): void {
-        expect(lookUpTesco()->cache(60)->first())->toBeNull()
-            ->and(lookUpTesco()->cache(60)->first())->toBeNull();
+        $ruleQueriesFor = function (Closure $resolve): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+
+            $resolve();
+
+            return collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'from "rules"'))->count();
+        };
+
+        $first = null;
+        $second = null;
+
+        expect($ruleQueriesFor(function () use (&$first): void {
+            $first = lookUpTesco()->cache(60)->first();
+        }))->toBe(1)
+            ->and($ruleQueriesFor(function () use (&$second): void {
+                $second = lookUpTesco()->cache(60)->first();
+            }))->toBe(0)
+            ->and($first)->toBeNull()
+            ->and($second)->toBeNull();
     });
 
     it('stops cached matches from the version before it', function (): void {
@@ -170,9 +204,9 @@ describe('resolving against a version with no rules', function (): void {
         expect(lookUpTesco()->atVersion(1)->firstValue())->toBe('groceries');
     });
 
-    it('still finds the older rules as known before it was published', function (): void {
-        expect(lookUpTesco()->knownAt($this->first->published_at)->firstValue())->toBe('groceries');
-    });
+    it('refuses an edit to a rule it no longer has', function (): void {
+        merchantCategories()->updateRule('tesco', value: Category::EatingOut)->publish();
+    })->throws(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' has no rule 'tesco'.");
 
     it('matches again once rules are published onto it', function (): void {
         $version = merchantCategories()
@@ -197,6 +231,7 @@ describe('a dated version with no rules', function (): void {
 
         RulesEngine::ruleSet(TestRuleSet::DividendRates)
             ->effectiveFrom('2026-04-06')
+            ->removeRule('value')
             ->allowEmpty()
             ->publish();
     });
@@ -227,8 +262,19 @@ describe('a dated version with no rules', function (): void {
     });
 });
 
+it('still finds the older rules as known before it was published', function (): void {
+    $this->travel(1)->minute();
+    $knownBefore = now();
+    $this->travel(1)->minute();
+
+    emptyMerchantCategories();
+
+    expect(lookUpTesco()->first())->toBeNull()
+        ->and(lookUpTesco()->knownAt($knownBefore)->firstValue())->toBe('groceries');
+});
+
 it('counts a version with no rules as the newest', function (): void {
-    merchantCategories()->allowEmpty()->publish();
+    emptyMerchantCategories();
 
     expect(RulesEngine::newestVersion(TestRuleSet::MerchantCategories)->version)->toBe(2);
 });

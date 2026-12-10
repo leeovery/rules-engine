@@ -69,9 +69,9 @@ class PendingRuleSet
         return $this;
     }
 
-    public function allowEmpty(): self
+    public function allowEmpty(bool $allow = true): self
     {
-        $this->allowsEmpty = true;
+        $this->allowsEmpty = $allow;
 
         return $this;
     }
@@ -210,6 +210,11 @@ class PendingRuleSet
     public function allowsEmpty(): bool
     {
         return $this->allowsEmpty;
+    }
+
+    public function isBlank(): bool
+    {
+        return $this->rules === [] && $this->edits === [] && $this->revertVersion === null;
     }
 
     /**

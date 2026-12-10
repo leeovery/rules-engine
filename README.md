@@ -328,7 +328,16 @@ RulesEngine::ruleSet(RuleSet::MerchantCategories)
     ->publish();
 ```
 
-- **It applies to that publish alone,** to a list, to edits, to `revertTo()` and to `preview()`. Without it, the refusal stands.
+- **It applies to that publish alone,** to a list, to edits, to `revertTo()` and to `preview()`. Without it, the refusal stands. It takes a flag, so `->allowEmpty($rulesAreUserOwned)` needs no branch.
+- **Empty an existing set** by removing each of its rules, or by reverting to an empty version. `revertTo()` publishes at once, so call `allowEmpty()` before it:
+
+  ```php
+  RulesEngine::ruleSet(RuleSet::MerchantCategories)
+      ->allowEmpty()
+      ->revertTo(2);
+  ```
+
+- **A builder with nothing in it is refused,** even with `allowEmpty()`, once the set has a version, so a loop of `removeRule()` calls that removes nothing can't empty the set by accident.
 - **A version with no rules is the version in force.** Resolving against it matches nothing, as when no rule's condition matches: `first()` returns null, `all()` an empty list, and `sole()` throws `NoMatchingRuleException`. It never falls back to an older version, while `asOf()`, `knownAt()` and `atVersion()` still find the older versions' rules.
 - **A set can start empty:** `RulesEngine::ruleSet('templates')->allowEmpty()->publish()` creates it with an empty version 1, so lookups match nothing rather than throwing `RuleSetNotFoundException`.
 - **Rules published onto an empty version** are added as onto any other, and a key that comes back is a new rule with a new uuid.
@@ -431,6 +440,7 @@ $rates = RulesEngine::for(RuleSet::UkDividendRates)->asOf($dividend->paid_on)->f
 Publishing throws `CannotPublishRuleSetException`, and stores nothing, when:
 
 - there are no rules, unless you [allow it](#leaving-a-set-with-no-rules);
+- a builder holds no rules, edits or revert, and the set already has a version, even if you allow no rules;
 - two rules share a key;
 - two rules share a condition, since the second could never be chosen first;
 - a value, metadata or condition holds something JSON can't store;

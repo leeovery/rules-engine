@@ -25,8 +25,7 @@ class VersionDrafter
         $before = new RuleList($pending->getName(), $this->definitionsOf($previous));
         $after = $this->rulesAfter($before, $pending, $ruleSet)->all();
 
-        throw_if($after === [] && ! $pending->allowsEmpty(), CannotPublishRuleSetException::withoutRules($pending->getName()));
-
+        $this->guardEmpty($pending, $after, $ruleSet);
         $this->guardRules($pending->getName(), $after);
 
         $after = array_map($this->asStored(...), $after);
@@ -120,6 +119,23 @@ class VersionDrafter
     private function latestVersionNumber(?RuleSet $ruleSet): int
     {
         return (int) $ruleSet?->versions()->max('version');
+    }
+
+    /**
+     * @param  list<RuleDefinition>  $rules
+     */
+    private function guardEmpty(PendingRuleSet $pending, array $rules, ?RuleSet $ruleSet): void
+    {
+        if ($rules !== []) {
+            return;
+        }
+
+        throw_unless($pending->allowsEmpty(), CannotPublishRuleSetException::withoutRules($pending->getName()));
+
+        throw_if(
+            $pending->isBlank() && $this->latestVersionNumber($ruleSet) > 0,
+            CannotPublishRuleSetException::nothingToPublish($pending->getName()),
+        );
     }
 
     /**

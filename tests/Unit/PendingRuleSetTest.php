@@ -21,6 +21,7 @@ it('starts empty', function (): void {
         ->and($pending->getEdits())->toBe([])
         ->and($pending->getRevertVersion())->toBeNull()
         ->and($pending->allowsEmpty())->toBeFalse()
+        ->and($pending->isBlank())->toBeTrue()
         ->and($pending->getDescription())->toBeNull()
         ->and($pending->getEffectiveFrom())->toBeNull()
         ->and($pending->getPublishedBy())->toBeNull()
@@ -37,9 +38,16 @@ it('keeps what is set on it', function (): void {
 
     expect($pending->getDescription())->toBe('Template selection')
         ->and($pending->allowsEmpty())->toBeTrue()
+        ->and(new PendingRuleSet('templates')->allowEmpty(false)->allowsEmpty())->toBeFalse()
         ->and($pending->getEffectiveFrom()?->toDateTimeString())->toBe('2026-04-06 00:00:00')
         ->and($pending->getPublishedBy())->toBe('lee')
         ->and($pending->getNote())->toBe('Budget 2026');
+});
+
+it('is blank until it has rules or edits', function (): void {
+    expect(new PendingRuleSet('templates')->allowEmpty()->isBlank())->toBeTrue()
+        ->and(new PendingRuleSet('templates')->rule('a', Condition::always(), 'a')->isBlank())->toBeFalse()
+        ->and(new PendingRuleSet('templates')->removeRule('a')->isBlank())->toBeFalse();
 });
 
 it('keeps listed rules in order, with keys from strings or backed enums', function (): void {
