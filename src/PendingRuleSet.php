@@ -34,6 +34,8 @@ class PendingRuleSet
 
     private ?int $revertVersion = null;
 
+    private bool $allowsEmpty = false;
+
     public function __construct(BackedEnum|string $name)
     {
         $this->name = Name::of($name);
@@ -63,6 +65,13 @@ class PendingRuleSet
     public function note(string $note): self
     {
         $this->note = $note;
+
+        return $this;
+    }
+
+    public function allowEmpty(bool $allow = true): self
+    {
+        $this->allowsEmpty = $allow;
 
         return $this;
     }
@@ -196,6 +205,16 @@ class PendingRuleSet
     public function getRevertVersion(): ?int
     {
         return $this->revertVersion;
+    }
+
+    public function allowsEmpty(): bool
+    {
+        return $this->allowsEmpty;
+    }
+
+    public function isBlank(): bool
+    {
+        return $this->rules === [] && $this->edits === [] && $this->revertVersion === null;
     }
 
     /**

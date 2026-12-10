@@ -25,6 +25,7 @@ class VersionDrafter
         $before = new RuleList($pending->getName(), $this->definitionsOf($previous));
         $after = $this->rulesAfter($before, $pending, $ruleSet)->all();
 
+        $this->guardEmpty($pending, $after, $ruleSet);
         $this->guardRules($pending->getName(), $after);
 
         $after = array_map($this->asStored(...), $after);
@@ -123,10 +124,25 @@ class VersionDrafter
     /**
      * @param  list<RuleDefinition>  $rules
      */
+    private function guardEmpty(PendingRuleSet $pending, array $rules, ?RuleSet $ruleSet): void
+    {
+        if ($rules !== []) {
+            return;
+        }
+
+        throw_unless($pending->allowsEmpty(), CannotPublishRuleSetException::withoutRules($pending->getName()));
+
+        throw_if(
+            $pending->isBlank() && $this->latestVersionNumber($ruleSet) > 0,
+            CannotPublishRuleSetException::nothingToPublish($pending->getName()),
+        );
+    }
+
+    /**
+     * @param  list<RuleDefinition>  $rules
+     */
     private function guardRules(string $ruleSet, array $rules): void
     {
-        throw_if($rules === [], CannotPublishRuleSetException::withoutRules($ruleSet));
-
         foreach ($rules as $rule) {
             $this->guardJsonSafe($ruleSet, $rule);
         }

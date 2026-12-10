@@ -13,6 +13,11 @@ final class CannotPublishRuleSetException extends InvalidArgumentException
         return new self("Rule set '{$ruleSet}' can't be published without rules.");
     }
 
+    public static function nothingToPublish(string $ruleSet): self
+    {
+        return new self("Rule set '{$ruleSet}' was given no rules, edits or revert to publish. To empty it, remove its rules or revert to an empty version.");
+    }
+
     public static function notJsonSafe(string $ruleSet, string $key, string $part, string $type): self
     {
         return new self(
