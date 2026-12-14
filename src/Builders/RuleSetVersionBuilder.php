@@ -37,6 +37,11 @@ class RuleSetVersionBuilder extends Builder
             ->newestFirst();
     }
 
+    public function holdingRule(string $uuid): self
+    {
+        return $this->whereRelation('rules', 'uuid', $uuid);
+    }
+
     public function newestFirst(): self
     {
         return $this->orderByDesc('version');

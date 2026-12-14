@@ -64,7 +64,8 @@ it('removes a rule', function (): void {
 it('refuses keys that are missing or taken', function (Closure $edit, string $message): void {
     expect(fn () => $edit($this->rules))->toThrow(CannotPublishRuleSetException::class, $message);
 })->with([
-    'adding a key that exists' => [fn (RuleList $rules) => $rules->add(listedRule('shell')), "already has a rule 'shell'"],
+    'adding a key that exists' => [fn (RuleList $rules) => $rules->add(listedRule('shell')->with(uuid: 'uuid-new')), "already has a rule 'shell'"],
+    'adding a uuid that exists, under another key' => [fn (RuleList $rules) => $rules->add(listedRule('shell')->with(key: 'shell-garages')), "already holds the rule with uuid 'uuid-shell'"],
     'adding next to a missing rule' => [fn (RuleList $rules) => $rules->add(listedRule('aldi'), before: 'lidl'), "has no rule 'lidl'"],
     'updating a missing rule' => [fn (RuleList $rules) => $rules->update('lidl', Unchanged::Keep, 'x', Unchanged::Keep), "has no rule 'lidl'"],
     'moving a missing rule' => [fn (RuleList $rules) => $rules->move('lidl', after: 'tesco'), "has no rule 'lidl'"],

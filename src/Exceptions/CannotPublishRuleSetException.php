@@ -66,6 +66,16 @@ final class CannotPublishRuleSetException extends InvalidArgumentException
         return new self("Rule set '{$ruleSet}' already has a rule '{$key}'.");
     }
 
+    public static function neverHeldRule(string $ruleSet, string $uuid): self
+    {
+        return new self("No version of rule set '{$ruleSet}' has held a rule with uuid '{$uuid}', so it can't be restored.");
+    }
+
+    public static function ruleInSet(string $ruleSet, string $uuid): self
+    {
+        return new self("Rule set '{$ruleSet}' already holds the rule with uuid '{$uuid}'.");
+    }
+
     public static function noSuchRule(string $ruleSet, string $key): self
     {
         return new self("Rule set '{$ruleSet}' has no rule '{$key}'.");

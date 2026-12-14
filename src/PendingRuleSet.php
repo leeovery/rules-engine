@@ -142,6 +142,17 @@ class PendingRuleSet
         return $this->edit(fn (RuleList $rules): RuleList => $rules->remove(Name::of($key)));
     }
 
+    public function restoreRule(string $uuid, BackedEnum|string|null $before = null, BackedEnum|string|null $after = null): self
+    {
+        throw_if($before !== null && $after !== null, CannotPublishRuleSetException::beforeAndAfter($this->name, $uuid));
+
+        return $this->edit(fn (RuleList $rules): RuleList => $rules->add(
+            $this->lastHeld($uuid),
+            $this->nameOrNull($before),
+            $this->nameOrNull($after),
+        ));
+    }
+
     public function publish(): RuleSetVersion
     {
         return resolve(PublishRuleSetVersionAction::class)($this);
@@ -227,6 +238,17 @@ class PendingRuleSet
         $this->edits[] = $edit;
 
         return $this;
+    }
+
+    private function lastHeld(string $uuid): RuleDefinition
+    {
+        $version = Str::isUuid($uuid)
+            ? RuleSet::query()->whereName($this->name)->first()?->versions()->holdingRule($uuid)->newestFirst()->first()
+            : null;
+
+        throw_if($version === null, CannotPublishRuleSetException::neverHeldRule($this->name, $uuid));
+
+        return RuleDefinition::fromRule($version->rules()->where('uuid', $uuid)->sole());
     }
 
     private function nameOrNull(BackedEnum|string|null $name): ?string

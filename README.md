@@ -173,7 +173,7 @@ RulesEngine::for('merchant-categories')->with($facts)->first()
 - **Versions are immutable, and can be dated.** Each publish writes the next version, numbered 1, 2, 3…, holding the complete rule list, and nothing is ever updated or deleted. A version can carry an effective date. Every lookup is as of a date and sees only the versions published by a moment, so a past lookup can be reproduced. See [as of a date, as known at a moment](#as-of-a-date-as-known-at-a-moment) and [effective dates](#effective-dates).
 - **Rules have a key and a uuid.** The key names a rule within a version, and it's how you edit the rule. The uuid is its permanent identity: it survives updates, moves and renames, and every match carries it.
 - **Conditions are tested against facts.** Conditions are built like a query builder's `where()` clauses and stored as JSON. Resolving scores each rule's condition against the facts you pass: the most specific match wins, and position breaks ties. See [building conditions](#building-conditions) and [scoring and ties](#scoring-and-ties).
-- **Publish a list, or edit by key.** Publish a complete list of rules, or edits to the version in force: `addRule()`, `updateRule()`, `moveRule()`, `renameRule()` and `removeRule()`. Publishing refuses anything ambiguous, such as two rules sharing a key or a condition, and a set left with no rules unless you allow it. See [changing rules](#changing-rules).
+- **Publish a list, or edit by key.** Publish a complete list of rules, or edits to the version in force: `addRule()`, `updateRule()`, `moveRule()`, `renameRule()`, `removeRule()` and `restoreRule()`. Publishing refuses anything ambiguous, such as two rules sharing a key or a condition, and a set left with no rules unless you allow it. See [changing rules](#changing-rules).
 - **Preview and revert.** `preview()` works out what a publish would do without doing it, and `revertTo()` publishes an earlier version's rules again as the next version.
 - **Every publish announces its changes.** `RuleSetVersionPublished` fires inside the publishing transaction, carrying the rules added, removed, renamed and moved, and those whose condition, value or metadata changed. See [events](#events).
 - **Matches are cached.** They're keyed by version and facts, and versions never change, so a cached match never goes stale. Choosing the version is never cached, so a new version takes effect at once.
@@ -297,6 +297,7 @@ RulesEngine::ruleSet(RuleSet::MerchantCategories)
 | `moveRule($key, before: $key)` or `moveRule($key, after: $key)` | moves the rule, keeping its uuid | a missing key, anything but exactly one of `before` and `after`, a rule placed next to itself |
 | `renameRule($from, $to)` | renames the rule, keeping its uuid and position | a missing `$from`, a `$to` that's already there |
 | `removeRule($key)` | leaves the rule out of the next version | a missing key |
+| `restoreRule($uuid, before: $key, after: $key)` | puts a removed rule back under its own uuid, as the latest version that held it stored it, at the end unless `before` or `after` places it | a uuid no version of the set held, a rule that's in the set now, a key or condition that's taken, a place next to a missing rule, both `before` and `after` |
 
 One publish can carry several edits, applied in order:
 
@@ -313,9 +314,26 @@ Edits are applied when you publish, under a lock on the rule set, to whatever ve
 
 The lock is a `SELECT … FOR UPDATE` on the rule set's row. SQLite has no row locks, so Laravel leaves the lock out there. SQLite lets only one transaction write at a time, so there a publish that races another fails instead of queueing, and never overwrites it.
 
-A rule's uuid never changes while the rule exists, through any number of updates, moves and renames. A key that's removed and later added again is a new rule with a new uuid.
+A rule's uuid never changes while the rule exists, through any number of updates, moves and renames. A key that's removed and later added again is a new rule with a new uuid, unless you [restore it](#restoring-a-removed-rule).
 
 A builder publishes either a complete list or edits, not both.
+
+#### Restoring a Removed Rule
+
+To undo a removal, restore the rule by its uuid rather than adding it again. It comes back as the same rule, so whatever your app keys by its uuid, such as the transactions it categorised, still finds it:
+
+```php
+RulesEngine::ruleSet(RuleSet::MerchantCategories)
+    ->restoreRule($transaction->rule_uuid, after: 'tesco')
+    ->publishedBy('sam')
+    ->note('Undo removing Pret')
+    ->publish();
+```
+
+- **It comes back as it was last stored:** the key, condition, value and metadata of the newest version that held it. Edit it after restoring it, in the same publish if you like, as any other rule.
+- **It's added in the version that restores it.** Its uuid isn't in the version before, so `preview()`, `RulesEngine::changes()` and `RuleSetVersionPublished` list it under `added`, with its old uuid, and matches carry that uuid again.
+- **Restoring is checked as adding is.** Another rule may have taken its key or its condition since, and then publishing refuses it, as it refuses a uuid that's in the set now or that no version of the set held. Rename or update the rule in the way first, in the same publish.
+- **The restore reads the set's history when you publish,** under the lock, like the other edits.
 
 #### Leaving a Set With No Rules
 
@@ -445,9 +463,10 @@ Publishing throws `CannotPublishRuleSetException`, and stores nothing, when:
 - two rules share a condition, since the second could never be chosen first;
 - a value, metadata or condition holds something JSON can't store;
 - an effective date breaks the first version's choice, or comes before its date;
-- an edit refers to a missing rule, or would reuse a taken key.
+- an edit refers to a missing rule, or would reuse a taken key;
+- a restore names a uuid no version of the set held, or a rule that's in the set now.
 
-Mixing a list and edits, or a revert with either, throws straight away, and so do an `addRule()` with both `before` and `after`, a `moveRule()` without exactly one of them, and an `updateRule()` with nothing to change.
+Mixing a list and edits, or a revert with either, throws straight away, and so do an `addRule()` or `restoreRule()` with both `before` and `after`, a `moveRule()` without exactly one of them, and an `updateRule()` with nothing to change.
 
 ### Events
 
