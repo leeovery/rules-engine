@@ -208,6 +208,8 @@ class PendingRuleSet
     }
 
     /**
+     * @internal
+     *
      * @return list<Closure(RuleList, RuleSetHistory): RuleList>
      */
     public function getEdits(): array

@@ -297,7 +297,7 @@ RulesEngine::ruleSet(RuleSet::MerchantCategories)
 | `moveRule($key, before: $key)` or `moveRule($key, after: $key)` | moves the rule, keeping its uuid | a missing key, anything but exactly one of `before` and `after`, a rule placed next to itself |
 | `renameRule($from, $to)` | renames the rule, keeping its uuid and position | a missing `$from`, a `$to` that's already there |
 | `removeRule($key)` | leaves the rule out of the next version | a missing key |
-| `restoreRule($uuid, before: $key, after: $key)` | puts a removed rule back under its own uuid, as the latest version that held it stored it, at the end unless `before` or `after` places it | a uuid no version of the set held (in a dated set, none in force on or before the effective date), a rule that's in the set now, a key or condition that's taken, a place next to a missing rule, both `before` and `after` |
+| `restoreRule($uuid, before: $key, after: $key)` | puts a removed rule back under its own uuid, as the latest version that held it stored it (in a dated set, the latest in force on its date), at the end unless `before` or `after` places it | a uuid no version of the set held (in a dated set, none in force on or before the effective date), a rule that's in the set now, a key or condition that's taken, a place next to a missing rule, both `before` and `after` |
 
 One publish can carry several edits, applied in order:
 
@@ -330,8 +330,8 @@ RulesEngine::ruleSet(RuleSet::MerchantCategories)
     ->publish();
 ```
 
-- **It comes back as it was last stored:** the key, condition, value and metadata of the newest version that held it. Edit it after restoring it, in the same publish if you like, as any other rule.
-- **In a dated set, it comes back as it was on the restore's effective date.** The restore reads the versions in force on or before that date, in the order lookups use, as the other edits do, so restoring a rule into last year brings back last year's rule. A rule only later versions held can't be restored into an earlier date.
+- **It comes back as it was last stored:** the key, condition, value and metadata of the newest version that held it, or in a dated set the latest in force on the restore's date, as the next bullet says. Edit it after restoring it, in the same publish if you like, as any other rule.
+- **In a dated set, it comes back as it was on the restore's effective date.** The restore reads the versions in force on or before that date, in the order lookups use, as the other edits do: the greatest effective date, then the highest version number. So restoring a rule into last year brings back last year's rule, including any correction published since for that period. A rule only later versions held can't be restored into an earlier date.
 - **It's added in the version that restores it.** Its uuid isn't in the version before, so `preview()`, `RulesEngine::changes()` and `RuleSetVersionPublished` list it under `added`, with its old uuid, and matches carry that uuid again.
 - **Restoring is checked as adding is.** Another rule may have taken its key or its condition since, and then publishing refuses it, as it refuses a uuid that's in the set now or that no version of the set held. Rename or update the rule in the way first, in the same publish.
 - **The restore reads the set's history when you publish,** under the lock, like the other edits.

@@ -300,4 +300,47 @@ describe('dated sets', function (): void {
             "No version of rule set 'uk.dividend-rates' in force on or before 2026-03-01 has held a rule with uuid '{$this->biscuits}', so it can't be restored then.",
         );
     });
+
+    it('refuses a uuid the set never held, or a string that is not a uuid, as never held', function (string $uuid): void {
+        expect(fn () => RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->restoreRule($uuid)->publish())->toThrow(
+            CannotPublishRuleSetException::class,
+            "No version of rule set 'uk.dividend-rates' has held a rule with uuid '{$uuid}', so it can't be restored.",
+        );
+    })->with([
+        'an unknown uuid' => [(string) Str::uuid7()],
+        'not a uuid' => ['tea'],
+    ]);
+
+    it('takes the higher-numbered of two versions on the same date', function (): void {
+        RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-01-01')->updateRule('tea', value: 120)->publish();
+
+        $version = RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->restoreRule($this->tea)->publish();
+
+        expect($version->rules->sole('key', 'tea')->value)->toBe(120);
+    });
+
+    it('takes a correction published later for an earlier date than the removal', function (): void {
+        RulesEngine::ruleSet(TestRuleSet::DividendRates)
+            ->effectiveFrom('2026-02-01')
+            ->updateRule('tea', value: 110, metadata: ['corrected' => true])
+            ->publish();
+
+        $tea = RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->restoreRule($this->tea)->publish()->rules->sole('key', 'tea');
+
+        expect($tea->value)->toBe(110)
+            ->and($tea->metadata)->toBe(['corrected' => true]);
+    });
+
+    it('previews a dated restore as an addition to the version in force on its date', function (): void {
+        $preview = RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->restoreRule($this->tea, before: 'coffee')->preview();
+
+        expect($preview->previousVersion)->toBe(3)
+            ->and(array_map(fn (RuleDefinition $rule): array => [$rule->key, $rule->value], $preview->rules))->toBe([['tea', 100], ['coffee', 150]])
+            ->and($preview->changes->added)->toEqual([new RuleReference($this->tea, 'tea')])
+            ->and(RulesEngine::versions(TestRuleSet::DividendRates))->toHaveCount(3);
+    });
+
+    it('refuses a rule the version in force on its date still holds', function (): void {
+        RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-02-01')->restoreRule($this->tea)->publish();
+    })->throws(CannotPublishRuleSetException::class, "Rule set 'uk.dividend-rates' already holds the rule with uuid '");
 });

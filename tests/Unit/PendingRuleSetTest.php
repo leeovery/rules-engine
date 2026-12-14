@@ -74,7 +74,7 @@ it('keeps edits to apply in order when publishing', function (): void {
         ->renameRule(Merchant::Aldi, 'aldi-stores')
         ->getEdits();
 
-    $rules = array_reduce($edits, fn (RuleList $rules, Closure $edit): RuleList => $edit($rules, new RuleSetHistory('templates')), new RuleList('templates'));
+    $rules = array_reduce($edits, fn (RuleList $rules, Closure $edit): RuleList => $edit($rules, new RuleSetHistory('templates', ruleSet: null, effectiveFrom: null)), new RuleList('templates'));
 
     expect($edits)->toHaveCount(2)
         ->and(array_map(fn (RuleDefinition $rule): string => $rule->key, $rules->all()))->toBe(['aldi-stores']);
