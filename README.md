@@ -297,7 +297,7 @@ RulesEngine::ruleSet(RuleSet::MerchantCategories)
 | `moveRule($key, before: $key)` or `moveRule($key, after: $key)` | moves the rule, keeping its uuid | a missing key, anything but exactly one of `before` and `after`, a rule placed next to itself |
 | `renameRule($from, $to)` | renames the rule, keeping its uuid and position | a missing `$from`, a `$to` that's already there |
 | `removeRule($key)` | leaves the rule out of the next version | a missing key |
-| `restoreRule($uuid, before: $key, after: $key)` | puts a removed rule back under its own uuid, as the latest version that held it stored it, at the end unless `before` or `after` places it | a uuid no version of the set held, a rule that's in the set now, a key or condition that's taken, a place next to a missing rule, both `before` and `after` |
+| `restoreRule($uuid, before: $key, after: $key)` | puts a removed rule back under its own uuid, as the latest version that held it stored it, at the end unless `before` or `after` places it | a uuid no version of the set held (in a dated set, none in force on or before the effective date), a rule that's in the set now, a key or condition that's taken, a place next to a missing rule, both `before` and `after` |
 
 One publish can carry several edits, applied in order:
 
@@ -331,6 +331,7 @@ RulesEngine::ruleSet(RuleSet::MerchantCategories)
 ```
 
 - **It comes back as it was last stored:** the key, condition, value and metadata of the newest version that held it. Edit it after restoring it, in the same publish if you like, as any other rule.
+- **In a dated set, it comes back as it was on the restore's effective date.** The restore reads the versions in force on or before that date, in the order lookups use, as the other edits do, so restoring a rule into last year brings back last year's rule. A rule only later versions held can't be restored into an earlier date.
 - **It's added in the version that restores it.** Its uuid isn't in the version before, so `preview()`, `RulesEngine::changes()` and `RuleSetVersionPublished` list it under `added`, with its old uuid, and matches carry that uuid again.
 - **Restoring is checked as adding is.** Another rule may have taken its key or its condition since, and then publishing refuses it, as it refuses a uuid that's in the set now or that no version of the set held. Rename or update the rule in the way first, in the same publish.
 - **The restore reads the set's history when you publish,** under the lock, like the other edits.
@@ -451,7 +452,7 @@ $rates = RulesEngine::for(RuleSet::UkDividendRates)->asOf($dividend->paid_on)->f
 - **A set's first version decides.** If it has an effective date, every later version needs one. If it doesn't, none may have one.
 - **Effective dates are calendar dates**, given as a `DateTimeInterface` or a string. A `DateTimeInterface` keeps the date in its own timezone.
 - **No version can take effect before the first version's date.** A later version can take effect on an earlier date than the newest, which corrects that period: it replaces what was in force from its date until the next dated version.
-- **A new version follows the version in force on its effective date.** Edits apply to that version, and changes are measured from it, so a correction for last year edits last year's rates, not this year's.
+- **A new version follows the version in force on its effective date.** Edits apply to that version, and changes are measured from it, so a correction for last year edits last year's rates, not this year's. A [restore](#restoring-a-removed-rule) reads the rule from the versions in force on that date too.
 
 ### What Publishing Refuses
 
@@ -464,7 +465,7 @@ Publishing throws `CannotPublishRuleSetException`, and stores nothing, when:
 - a value, metadata or condition holds something JSON can't store;
 - an effective date breaks the first version's choice, or comes before its date;
 - an edit refers to a missing rule, or would reuse a taken key;
-- a restore names a uuid no version of the set held, or a rule that's in the set now.
+- a restore names a uuid no version of the set held, by its effective date in a dated set, or a rule that's in the set now.
 
 Mixing a list and edits, or a revert with either, throws straight away, and so do an `addRule()` or `restoreRule()` with both `before` and `after`, a `moveRule()` without exactly one of them, and an `updateRule()` with nothing to change.
 

@@ -29,7 +29,7 @@ class PendingRuleSet
     /** @var list<RuleDefinition> */
     private array $rules = [];
 
-    /** @var list<Closure(RuleList): RuleList> */
+    /** @var list<Closure(RuleList, RuleSetHistory): RuleList> */
     private array $edits = [];
 
     private ?int $revertVersion = null;
@@ -144,10 +144,12 @@ class PendingRuleSet
 
     public function restoreRule(string $uuid, BackedEnum|string|null $before = null, BackedEnum|string|null $after = null): self
     {
-        throw_if($before !== null && $after !== null, CannotPublishRuleSetException::beforeAndAfter($this->name, $uuid));
+        $uuid = Str::lower($uuid);
 
-        return $this->edit(fn (RuleList $rules): RuleList => $rules->add(
-            $this->lastHeld($uuid),
+        throw_if($before !== null && $after !== null, CannotPublishRuleSetException::restoreBeforeAndAfter($this->name, $uuid));
+
+        return $this->edit(fn (RuleList $rules, RuleSetHistory $history): RuleList => $rules->add(
+            $history->lastHeld($uuid),
             $this->nameOrNull($before),
             $this->nameOrNull($after),
         ));
@@ -206,7 +208,7 @@ class PendingRuleSet
     }
 
     /**
-     * @return list<Closure(RuleList): RuleList>
+     * @return list<Closure(RuleList, RuleSetHistory): RuleList>
      */
     public function getEdits(): array
     {
@@ -229,7 +231,7 @@ class PendingRuleSet
     }
 
     /**
-     * @param  Closure(RuleList): RuleList  $edit
+     * @param  Closure(RuleList, RuleSetHistory): RuleList  $edit
      */
     private function edit(Closure $edit): self
     {
@@ -238,17 +240,6 @@ class PendingRuleSet
         $this->edits[] = $edit;
 
         return $this;
-    }
-
-    private function lastHeld(string $uuid): RuleDefinition
-    {
-        $version = Str::isUuid($uuid)
-            ? RuleSet::query()->whereName($this->name)->first()?->versions()->holdingRule($uuid)->newestFirst()->first()
-            : null;
-
-        throw_if($version === null, CannotPublishRuleSetException::neverHeldRule($this->name, $uuid));
-
-        return RuleDefinition::fromRule($version->rules()->where('uuid', $uuid)->sole());
     }
 
     private function nameOrNull(BackedEnum|string|null $name): ?string

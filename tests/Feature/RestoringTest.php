@@ -153,6 +153,12 @@ it('restores alongside other edits in one publish, applied in order', function (
         ->and($changes->valueChanged)->toBe([]);
 });
 
+it('finds a uuid given in capitals', function (): void {
+    $version = merchantRules()->restoreRule(strtoupper($this->uuids['shell']))->publish();
+
+    expect($version->rules->sole('key', 'shell')->uuid)->toBe($this->uuids['shell']);
+});
+
 it('restores once an earlier edit in the publish frees its key', function (): void {
     merchantRules()->addRule('shell', Condition::where('merchant', 'SHELL'), Category::Fuel)->publish();
 
@@ -225,8 +231,11 @@ describe('refusals', function (): void {
     })->throws(CannotPublishRuleSetException::class, "Rule set 'merchant-categories' has no rule 'lidl'.");
 
     it('refuses both before and after, straight away', function (): void {
-        merchantRules()->restoreRule($this->uuids['shell'], before: 'pret', after: 'tesco');
-    })->throws(CannotPublishRuleSetException::class, "in rule set 'merchant-categories' can be added before a rule or after one, not both.");
+        expect(fn () => merchantRules()->restoreRule($this->uuids['shell'], before: 'pret', after: 'tesco'))->toThrow(
+            CannotPublishRuleSetException::class,
+            "The rule with uuid '{$this->uuids['shell']}' in rule set 'merchant-categories' can be restored before a rule or after one, not both.",
+        );
+    });
 
     it('publishes nothing when a restore is refused', function (): void {
         expect(fn () => merchantRules()->updateRule('tesco', value: Category::Fuel)->restoreRule((string) Str::uuid7())->publish())
@@ -256,5 +265,39 @@ describe('complete lists', function (): void {
         expect($version->rules->sole('key', 'shell')->uuid)->toBe($this->uuids['shell'])
             ->and($version->rules->sole('key', 'fallback')->uuid)->toBe($this->uuids['fallback'])
             ->and($version->rules->sole('key', 'pret')->uuid)->not->toBe($this->uuids['pret']);
+    });
+});
+
+describe('dated sets', function (): void {
+    beforeEach(function (): void {
+        $this->tea = RulesEngine::ruleSet(TestRuleSet::DividendRates)
+            ->effectiveFrom('2026-01-01')
+            ->rule('tea', Condition::where('drink', 'tea'), 100)
+            ->rule('coffee', Condition::where('drink', 'coffee'), 150)
+            ->publish()
+            ->rules->sole('key', 'tea')->uuid;
+
+        $this->biscuits = RulesEngine::ruleSet(TestRuleSet::DividendRates)
+            ->effectiveFrom('2026-07-01')
+            ->updateRule('tea', value: 200)
+            ->addRule('biscuits', Condition::where('drink', 'biscuits'), 50)
+            ->publish()
+            ->rules->sole('key', 'biscuits')->uuid;
+
+        RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->removeRule('tea')->publish();
+    });
+
+    it('restores the rule as the versions in force on the restore\'s date left it, not as the newest left it', function (): void {
+        $version = RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->restoreRule($this->tea)->publish();
+
+        expect($version->rules->pluck('value', 'key')->all())->toBe(['coffee' => 150, 'tea' => 100])
+            ->and(RulesEngine::for(TestRuleSet::DividendRates)->asOf('2026-04-01')->with('drink', 'tea')->first()?->uuid)->toBe($this->tea);
+    });
+
+    it('refuses a rule that no version in force on or before the restore\'s date held', function (): void {
+        expect(fn () => RulesEngine::ruleSet(TestRuleSet::DividendRates)->effectiveFrom('2026-03-01')->restoreRule($this->biscuits)->publish())->toThrow(
+            CannotPublishRuleSetException::class,
+            "No version of rule set 'uk.dividend-rates' in force on or before 2026-03-01 has held a rule with uuid '{$this->biscuits}', so it can't be restored then.",
+        );
     });
 });
