@@ -64,23 +64,19 @@ class VersionDrafter
 
     private function previousVersion(PendingRuleSet $pending, ?RuleSet $ruleSet): ?RuleSetVersion
     {
-        $versions = $ruleSet?->versions()->with('rules');
-        $effectiveFrom = $pending->getEffectiveFrom();
-
-        return $effectiveFrom === null
-            ? $versions?->newestFirst()->first()
-            : $versions?->inForceOn($effectiveFrom)->first();
+        return $ruleSet?->versions()->with('rules')->followedOn($pending->getEffectiveFrom())->first();
     }
 
     private function rulesAfter(RuleList $before, PendingRuleSet $pending, ?RuleSet $ruleSet): RuleList
     {
         $revertTo = $pending->getRevertVersion();
+        $history = new RuleSetHistory($pending->getName(), $ruleSet, $pending->getEffectiveFrom());
 
         return match (true) {
             $revertTo !== null => $this->reverted($pending->getName(), $revertTo, $ruleSet),
             $pending->getEdits() !== [] => array_reduce(
                 $pending->getEdits(),
-                fn (RuleList $rules, Closure $edit): RuleList => $edit($rules),
+                fn (RuleList $rules, Closure $edit): RuleList => $edit($rules, $history),
                 $before,
             ),
             default => $this->listed($pending, $before),

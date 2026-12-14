@@ -66,6 +66,21 @@ final class CannotPublishRuleSetException extends InvalidArgumentException
         return new self("Rule set '{$ruleSet}' already has a rule '{$key}'.");
     }
 
+    public static function neverHeldRule(string $ruleSet, string $uuid): self
+    {
+        return new self("No version of rule set '{$ruleSet}' has held a rule with uuid '{$uuid}', so it can't be restored.");
+    }
+
+    public static function notHeldBy(string $ruleSet, string $uuid, string $effectiveFrom): self
+    {
+        return new self("No version of rule set '{$ruleSet}' in force on or before {$effectiveFrom} has held a rule with uuid '{$uuid}', so it can't be restored then.");
+    }
+
+    public static function ruleInSet(string $ruleSet, string $uuid): self
+    {
+        return new self("Rule set '{$ruleSet}' already holds the rule with uuid '{$uuid}'.");
+    }
+
     public static function noSuchRule(string $ruleSet, string $key): self
     {
         return new self("Rule set '{$ruleSet}' has no rule '{$key}'.");
@@ -79,6 +94,11 @@ final class CannotPublishRuleSetException extends InvalidArgumentException
     public static function beforeAndAfter(string $ruleSet, string $key): self
     {
         return new self("Rule '{$key}' in rule set '{$ruleSet}' can be added before a rule or after one, not both.");
+    }
+
+    public static function restoreBeforeAndAfter(string $ruleSet, string $uuid): self
+    {
+        return new self("The rule with uuid '{$uuid}' in rule set '{$ruleSet}' can be restored before a rule or after one, not both.");
     }
 
     public static function moveNeedsOnePlace(string $ruleSet, string $key): self

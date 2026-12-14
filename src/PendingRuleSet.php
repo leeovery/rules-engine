@@ -29,7 +29,7 @@ class PendingRuleSet
     /** @var list<RuleDefinition> */
     private array $rules = [];
 
-    /** @var list<Closure(RuleList): RuleList> */
+    /** @var list<Closure(RuleList, RuleSetHistory): RuleList> */
     private array $edits = [];
 
     private ?int $revertVersion = null;
@@ -142,6 +142,19 @@ class PendingRuleSet
         return $this->edit(fn (RuleList $rules): RuleList => $rules->remove(Name::of($key)));
     }
 
+    public function restoreRule(string $uuid, BackedEnum|string|null $before = null, BackedEnum|string|null $after = null): self
+    {
+        $uuid = Str::lower($uuid);
+
+        throw_if($before !== null && $after !== null, CannotPublishRuleSetException::restoreBeforeAndAfter($this->name, $uuid));
+
+        return $this->edit(fn (RuleList $rules, RuleSetHistory $history): RuleList => $rules->add(
+            $history->lastHeld($uuid),
+            $this->nameOrNull($before),
+            $this->nameOrNull($after),
+        ));
+    }
+
     public function publish(): RuleSetVersion
     {
         return resolve(PublishRuleSetVersionAction::class)($this);
@@ -195,7 +208,9 @@ class PendingRuleSet
     }
 
     /**
-     * @return list<Closure(RuleList): RuleList>
+     * @internal
+     *
+     * @return list<Closure(RuleList, RuleSetHistory): RuleList>
      */
     public function getEdits(): array
     {
@@ -218,7 +233,7 @@ class PendingRuleSet
     }
 
     /**
-     * @param  Closure(RuleList): RuleList  $edit
+     * @param  Closure(RuleList, RuleSetHistory): RuleList  $edit
      */
     private function edit(Closure $edit): self
     {

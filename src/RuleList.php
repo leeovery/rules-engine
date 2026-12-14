@@ -31,6 +31,7 @@ final readonly class RuleList
 
     public function add(RuleDefinition $rule, ?string $before = null, ?string $after = null): self
     {
+        throw_if($this->holds($rule->uuid), CannotPublishRuleSetException::ruleInSet($this->ruleSet, (string) $rule->uuid));
         throw_if($this->find($rule->key) !== null, CannotPublishRuleSetException::ruleExists($this->ruleSet, $rule->key));
 
         return $this->insert($rule, $this->placeFor($before, $after));
@@ -70,6 +71,11 @@ final readonly class RuleList
             $this->rules,
             fn (RuleDefinition $rule): bool => $rule->key !== $key,
         )));
+    }
+
+    private function holds(?string $uuid): bool
+    {
+        return $uuid !== null && collect($this->rules)->contains(fn (RuleDefinition $rule): bool => $rule->uuid === $uuid);
     }
 
     private function get(string $key): RuleDefinition
